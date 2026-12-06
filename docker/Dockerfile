@@ -81,6 +81,8 @@ RUN pip3 install --no-cache-dir --extra-index-url https://pypi.jetson-ai-lab.io/
 RUN curl -fsSL -o /tmp/zed.run https://download.stereolabs.com/zedsdk/4.2/l4t36.4/jetsons \
     && chmod +x /tmp/zed.run && /tmp/zed.run -- silent skip_cuda skip_drivers skip_tools \
     && chmod -R a+rX /usr/local/lib/python3.10/dist-packages \
+    && printf '%s\n' /usr/local/zed/lib > /etc/ld.so.conf.d/zed.conf \
+    && ldconfig \
     && python3 -c 'from importlib.metadata import version; print("pyzed", version("pyzed"))' \
     && rm -f /tmp/zed.run && rm -rf /usr/local/zed/resources/*
 

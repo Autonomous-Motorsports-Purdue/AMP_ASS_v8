@@ -99,7 +99,8 @@ else
     if out=$(colcon build --packages-select ros2_parts 2>&1); then
         ok "colcon build"
     else
-        bad "colcon build" "$(echo "$out" | tail -3 | tr '\n' ' ')"
+        bad "colcon build"
+        printf '%s\n' "$out"
     fi
 fi
 
@@ -122,7 +123,7 @@ if [ "$N" -ge 40 ]; then
     XY_PID=$!
     sleep 3
 
-    if timeout 15 ros2 topic echo /gps/fix --once >/tmp/fix.out 2>&1; then
+    if timeout 15 ros2 topic echo /gps/fix --qos-reliability best_effort --once >/tmp/fix.out 2>&1; then
         ok "fake_gps publishes /gps/fix"
     else
         bad "no message on /gps/fix" "$(tail -2 /tmp/fake_gps.log | tr '\n' ' ')"
