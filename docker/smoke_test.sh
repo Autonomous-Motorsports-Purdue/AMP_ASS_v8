@@ -66,7 +66,7 @@ if [ "$TARGET" = "jetson" ]; then
         *CUDAExecutionProvider*) ok "CUDA provider present" ;;
         *) bad "no CUDAExecutionProvider -- wrong onnxruntime wheel, inference will run on CPU" ;;
     esac
-    check "pyzed imports" python3 -c "import pyzed.sl"
+    check "cv_bridge and pyzed import together" python3 -c "import cv_bridge, pyzed.sl"
     if [ -d /usr/local/zed ]; then ok "ZED SDK installed"; else bad "ZED SDK missing at /usr/local/zed"; fi
     if ls /dev/ttyACM* /dev/ttyUSB* >/dev/null 2>&1; then
         ok "serial devices visible: $(ls /dev/ttyACM* /dev/ttyUSB* 2>/dev/null | tr '\n' ' ')"
