@@ -76,9 +76,11 @@ FROM common AS extras-jetson
 
 RUN pip3 install --no-cache-dir --extra-index-url https://pypi.jetson-ai-lab.io/jp6/cu126 onnxruntime-gpu \
     && python3 -c "import onnxruntime as o; p=o.get_available_providers(); print(p); assert 'CUDAExecutionProvider' in p"
-RUN curl -fsSL -o /tmp/zed.run https://download.stereolabs.com/zedsdk/5.0/l4t36.4/jetsons \
+# ZED 4.2 is compatible with the NumPy 1.x used by ROS Humble's cv_bridge.
+RUN curl -fsSL -o /tmp/zed.run https://download.stereolabs.com/zedsdk/4.2/l4t36.4/jetsons \
     && chmod +x /tmp/zed.run && /tmp/zed.run -- silent skip_cuda skip_drivers skip_tools \
     && python3 /usr/local/zed/get_python_api.py \
+    && python3 -c 'import cv_bridge, pyzed.sl' \
     && rm -f /tmp/zed.run && rm -rf /usr/local/zed/resources/*
 
 FROM extras-${TARGET} AS final

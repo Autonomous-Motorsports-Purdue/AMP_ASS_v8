@@ -231,7 +231,7 @@ build, it does not fail quietly.
 | What | Value | Check against |
 | --- | --- | --- |
 | Base image tag | `r36.4.0` | `cat /etc/nv_tegra_release` |
-| ZED SDK / L4T | `5.0` / `l4t36.4` | <https://www.stereolabs.com/developers/release> |
+| ZED SDK / L4T | `4.2` / `l4t36.4` | <https://www.stereolabs.com/developers/release/4.2> |
 | pip index | `jp6/cu126` | <https://pypi.jetson-ai-lab.io/jp6/> |
 
 The container user is UID 1000, the Jetson's default. If `id -u` on the host
