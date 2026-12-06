@@ -80,7 +80,7 @@ RUN pip3 install --no-cache-dir --extra-index-url https://pypi.jetson-ai-lab.io/
 # The installer sets up pyzed. Test the import at runtime, where libcuda.so.1 is available.
 RUN curl -fsSL -o /tmp/zed.run https://download.stereolabs.com/zedsdk/4.2/l4t36.4/jetsons \
     && chmod +x /tmp/zed.run && /tmp/zed.run -- silent skip_cuda skip_drivers skip_tools \
-    && chmod -R a+rX /usr/local/lib/python3.10/dist-packages \
+    && chmod -R a+rX /usr/local/lib/python3.10/dist-packages /usr/local/zed \
     && printf '%s\n' /usr/local/zed/lib > /etc/ld.so.conf.d/zed.conf \
     && ldconfig \
     && python3 -c 'from importlib.metadata import version; print("pyzed", version("pyzed"))' \
@@ -91,6 +91,7 @@ ENV QT_X11_NO_MITSHM=1 MPLBACKEND=TkAgg
 
 USER amp
 WORKDIR /amp_ws
+RUN if [ "$AMP_TARGET" = jetson ]; then test -r /usr/local/zed/lib/libsl_zed.so; fi
 RUN printf '%s\n' 'source /opt/ros/humble/setup.bash' \
       '[ -f /amp_ws/install/setup.bash ] && source /amp_ws/install/setup.bash' >> ~/.bashrc
 
