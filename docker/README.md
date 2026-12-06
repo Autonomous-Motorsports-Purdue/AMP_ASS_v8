@@ -174,6 +174,10 @@ colcon build, a live two-node ROS graph (`fake_gps` -> `gps_to_xy` ->
 the CUDA provider, `pyzed` and visible serial devices. It exits non-zero if
 anything fails, so it works as a CI gate. `--no-build` skips the colcon steps.
 
+For a Jetson bench test with no serial sensors connected, pass `--fake-only`.
+It skips the serial device requirement and still checks the Python environment,
+CUDA provider availability, and the fake GPS ROS graph.
+
 The current unit suite contains 41 tests. One pre-existing assertion fails in
 `normalize_quaternion`; the container and package build still complete
 successfully.

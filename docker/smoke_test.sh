@@ -8,13 +8,24 @@
 # Checks adapt to $AMP_TARGET: the jetson image additionally has to prove CUDA,
 # pyzed and serial devices. Exits non-zero if any check fails.
 #
-# Pass --no-build to skip the colcon build and test just the environment.
+# Pass --no-build to skip the colcon build and unit tests.
+# Pass --fake-only to skip the serial hardware check.
 
 TARGET="${AMP_TARGET:-unknown}"
 WS="${WORKSPACE:-/amp_ws}"
 PASS=0
 FAIL=0
 SKIP=0
+NO_BUILD=false
+FAKE_ONLY=false
+
+for arg in "$@"; do
+    case "$arg" in
+        --no-build) NO_BUILD=true ;;
+        --fake-only) FAKE_ONLY=true ;;
+        *) printf 'Unknown option: %s\n' "$arg" >&2; exit 2 ;;
+    esac
+done
 
 ok()   { printf '  \033[32mPASS\033[0m  %s\n' "$1"; PASS=$((PASS+1)); }
 bad()  { printf '  \033[31mFAIL\033[0m  %s\n' "$1"; [ -n "${2:-}" ] && printf '        %s\n' "$2"; FAIL=$((FAIL+1)); }
@@ -47,11 +58,7 @@ done
 
 # The regression that silently breaks every apt C extension: pip pulling numpy 2
 # in as an onnxruntime dependency over the numpy 1.x ROS is compiled against.
-if python3 -c "import numpy,sys; sys.exit(0 if numpy.__version__.split('.')[0]=='1' else 1)" 2>/dev/null; then
-    ok "numpy is 1.x ($(python3 -c 'import numpy;print(numpy.__version__)'))"
-else
-    bad "numpy is 2.x -- cv2, matplotlib, skimage and pandas will fail to import"
-fi
+check "numpy is 1.x" python3 -c "import numpy; assert numpy.__version__.split('.')[0] == '1', numpy.__version__"
 
 check "GStreamer bindings" python3 -c "import gi; gi.require_version('Gst','1.0'); from gi.repository import Gst; Gst.init(None)"
 
@@ -68,8 +75,13 @@ if [ "$TARGET" = "jetson" ]; then
     esac
     check "cv_bridge and pyzed import together" python3 -c "import cv_bridge, pyzed.sl"
     if [ -d /usr/local/zed ]; then ok "ZED SDK installed"; else bad "ZED SDK missing at /usr/local/zed"; fi
-    if ls /dev/ttyACM* /dev/ttyUSB* >/dev/null 2>&1; then
-        ok "serial devices visible: $(ls /dev/ttyACM* /dev/ttyUSB* 2>/dev/null | tr '\n' ' ')"
+    shopt -s nullglob
+    serial_devices=(/dev/ttyACM* /dev/ttyUSB*)
+    shopt -u nullglob
+    if "$FAKE_ONLY"; then
+        skip "serial hardware (--fake-only)"
+    elif [ "${#serial_devices[@]}" -gt 0 ]; then
+        ok "serial devices visible: ${serial_devices[*]}"
     else
         bad "no /dev/ttyACM*, /dev/ttyUSB* -- GPS, IMU and VESC will not open"
     fi
@@ -80,7 +92,7 @@ fi
 # ---------------------------------------------------------------------------
 head_ "4. Package build"
 # ---------------------------------------------------------------------------
-if [ "${1:-}" = "--no-build" ]; then
+if "$NO_BUILD"; then
     skip "colcon build (--no-build)"
 else
     cd "$WS" || exit 1
@@ -131,7 +143,7 @@ fi
 # ---------------------------------------------------------------------------
 head_ "6. Unit tests"
 # ---------------------------------------------------------------------------
-if [ "${1:-}" = "--no-build" ]; then
+if "$NO_BUILD"; then
     skip "colcon test (--no-build)"
 else
     colcon test --packages-select ros2_parts >/tmp/colcon_test.log 2>&1
@@ -139,6 +151,7 @@ else
     # One known pre-existing failure: normalize_quaternion rejects norm 2.0 while
     # test_scales_to_unit_length expects it to be scaled. Not a container problem.
     case "$RESULT" in
+        *"Summary: 0 tests,"*)     bad "unit tests did not run: $RESULT" ;;
         *"0 errors, 0 failures"*) ok "$RESULT" ;;
         *"1 failure"*)            ok "$RESULT (1 known pre-existing failure: normalize_quaternion)" ;;
         *)                        bad "unit tests: $RESULT" ;;
