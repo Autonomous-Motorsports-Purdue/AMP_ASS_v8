@@ -20,6 +20,7 @@ RUN apt update && apt install -y --no-install-recommends \
     && rosdep update --rosdistro humble
 
 FROM nvcr.io/nvidia/l4t-jetpack:r36.4.0 AS base-jetson
+ARG DEBIAN_FRONTEND=noninteractive
 ENV AMP_TARGET=jetson LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 ENV NVIDIA_VISIBLE_DEVICES=all NVIDIA_DRIVER_CAPABILITIES=all
 RUN apt update && apt install -y --no-install-recommends \
