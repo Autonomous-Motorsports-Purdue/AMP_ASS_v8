@@ -80,7 +80,7 @@ RUN pip3 install --no-cache-dir --extra-index-url https://pypi.jetson-ai-lab.io/
 RUN curl -fsSL -o /tmp/zed.run https://download.stereolabs.com/zedsdk/4.2/l4t36.4/jetsons \
     && chmod +x /tmp/zed.run && /tmp/zed.run -- silent skip_cuda skip_drivers skip_tools \
     && python3 /usr/local/zed/get_python_api.py \
-    && python3 -c 'import cv_bridge, pyzed.sl' \
+    && bash -c 'source /opt/ros/humble/setup.bash && python3 -c "import cv_bridge, pyzed.sl"' \
     && rm -f /tmp/zed.run && rm -rf /usr/local/zed/resources/*
 
 FROM extras-${TARGET} AS final
