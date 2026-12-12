@@ -240,6 +240,7 @@ class EKF_Localizer:
     # gyro_heading_vel is scalar (control input to the prediction)
     # gps_position is [eastward meters, northward meters] 
     # drive_encoder_vel is scalar (measurement)
+    # cur_time is in seconds
     def update(self, imu_accel, gyro_heading_vel, gps_zed_position, gps_gem_position, drive_encoder_vel, cur_time=None):
         cur_time = cur_time if cur_time is not None else time.monotonic()
         dt = cur_time - self.prev_update_time if self.prev_update_time is not None else 1. / DEFAULT_HZ
