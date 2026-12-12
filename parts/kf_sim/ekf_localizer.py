@@ -11,15 +11,21 @@ NUM_STATES = 5
 ZED_GPS_OFFSET_M = (0.1, 0.25) # offset of the ZED gps from where position is measured from
 GEM_GPS_OFFSET_M = (0.1, -0.25) # offset of the GEM gps from where position is measured from
 
-# got these from the spec sheet of the BNO080_085 datasheet
-ACCEL_STDEV = 1.47e-3
-GYRO_STDEV = 2.44e-4
+# Measured 2026-12-12 with imu_allan.py on a 14 min stationary log (logs/white_noise.csv, see
+# docs/imu_noise_results.md). Units: m/s^2/sqrt(Hz) and rad/s/sqrt(Hz), i.e. noise densities, which is
+# what make_Q's sigma^2 * dt expects. Datasheet typicals were 1.47e-3 and 2.44e-4; measured values sit
+# within 20 % of them. Linear accel is the hub's gravity-removed output, so this includes its fusion noise.
+# TODO: these are bench values with the IMU on a table. Vibration on the kart will raise the effective
+# accel noise well above this; treat it as the floor and tune up from kart data.
+ACCEL_STDEV = 1.67e-3   # larger of ax (1.668e-3) and ay (1.490e-3), 95% CI 1.638e-3 to 1.699e-3
+GYRO_STDEV = 2.0e-4     # gz, 95% CI 1.959e-4 to 2.041e-4
 # CEP of ZED_F9P = 0.01 m, standard dev of ZED_F9P = 0.00849 m
 ZED_GPS_STDEV = 0.00849
 # CEP of GEM1305 = 0.02 m, standard dev of GEM1305 = 0.01698
 GEM_GPS_STDEV = 0.01698
 
-INIT_POSITION_STDEV = GEM_GPS_STDEV ** 2 + ZED_GPS_STDEV ** 2 # temporarily derived from sum of variances from GPS - will prob need to tune as needed
+# TODO: tune these
+INIT_POSITION_STDEV = 0.5 # need to tune as needed
 INIT_HEADING_STDEV = math.radians(5)  # random guess, will prob have to tune as needed
 INIT_FWD_VEL_STDEV = 0.01 # very low cus kart should start stationary
 INIT_GYRO_BIAS_STDEV = math.radians(3) # will prob have to tune as needed
@@ -33,10 +39,16 @@ DRIVE_ENC_STDEV = 0.05
 # evaluate the line at t=3
 # equation sigma(t)=K*sqrt(t/3) gives K=sigma(t) at t=3
 # K is bias_walk_rate_stdev
-# ADDITIONAL TODO: should verify gyro_stdev using -1/2 section of graph: (only need like 30min-1hr of data)
-# make linear regression using points with slope of roughly -1/2
-# evaluate it at t=1 (the y intercept) - this is the stdev
-BIAS_WALK_RATE_STDEV = 3.4e-5 # shaky
+# (gyro_stdev was verified this way on 2026-12-12, see above.)
+# MEASURED 2026-12-12 from a 7.75 h overnight stationary log (logs/overnight.csv, docs/imu_noise_results.md).
+# The gz Allan curve never shows a real +1/2 region: the bias floor (instability) is 2.4e-5 rad/s and is
+# only reached at tau = 1400 s, so the bias barely moves. Two readings agree on the order of magnitude:
+#   +1/2 fit on the last points   7.0e-7 rad/s/sqrt(s)   (only two points, weak)
+#   floor / sqrt(1400 s)          1.0e-6 rad/s/sqrt(s)
+# 2e-6 is that with ~2x margin for kart vibration and engine heat, which the table test cannot show.
+# Too small is the worse error (the filter stops tracking a moving bias), so lean high, not low.
+# The old value 3.4e-5 was a guess, about 30x too large.
+BIAS_WALK_RATE_STDEV = 2e-6
 
 
 def wrap(a):
@@ -133,55 +145,38 @@ class EKF_Localizer:
         H[1,2] =  lx * c - ly * s
         return predicted_gps_pos, H
 
-    # predicts the next state with midpoint integration
+    # predicts the next state with euler integration
     def predict_next_state(self, x, dt: float, accel_fwd: float, ang_vel_gyro: float):
-        """
-        Midpoint integration:
-            position += velocity_at_midpoint * dt, aimed along heading_at_midpoint
-            velocity += accel * dt
-            heading  += heading_rate * dt
-        """
         assert x.shape == (NUM_STATES,)
         pos_x, pos_y, heading, speed_fwd, bias_gyro = x
 
         heading_rate = ang_vel_gyro - bias_gyro
-        heading_mid = heading + 0.5 * heading_rate * dt
-        speed_mid = speed_fwd + 0.5 * accel_fwd * dt
 
-        pos_x += speed_mid * math.cos(heading_mid) * dt
-        pos_y += speed_mid * math.sin(heading_mid) * dt
+        pos_x += speed_fwd * math.cos(heading) * dt
+        pos_y += speed_fwd * math.sin(heading) * dt
         speed_fwd += accel_fwd * dt
         heading = wrap(heading + heading_rate * dt)
         return np.array([pos_x, pos_y, heading, speed_fwd, bias_gyro])
 
 
     # F is the jacobian of function f(x, u) with respect to x taken at x
-    # f(x, u) is the function specifying the midpoint integration used in predict_next_state
+    # f(x, u) is the function specifying the euler integration used in predict_next_state
     # this needs to be recalculated every loop because F is a linearization of partial derivative of f(x, u)
     # because f(x, u) is a nonlinear function (as seen below with the cos and sin)
-    # the partials are taken at the MIDPOINT heading and speed, and the gyro
-    # bias moves position too (it shifts heading_mid), which is where the
-    # dt^2 terms in column 4 come from - plain euler had no such terms.
-    # takes the same arguments as predict_next_state so the two cannot silently
-    # drift apart; check_jacobians finite-differences one against the other.
+    # the partials are taken at the current heading and speed
     # F is nxn matrix
     def build_F(self, x, dt: float, accel_fwd: float, ang_vel_gyro: float):
         assert x.shape == (NUM_STATES,)
         pos_x, pos_y, heading, speed_fwd, bias_gyro = x
 
-        heading_rate = ang_vel_gyro - bias_gyro
-        heading_mid = heading + 0.5 * heading_rate * dt
-        speed_mid = speed_fwd + 0.5 * accel_fwd * dt
-        cos_mid = math.cos(heading_mid)
-        sin_mid = math.sin(heading_mid)
+        cos = math.cos(heading)
+        sin = math.sin(heading)
 
         F = np.eye(NUM_STATES)
-        F[0,2] = -speed_mid * sin_mid * dt
-        F[0,3] = cos_mid * dt
-        F[0,4] = 0.5 * speed_mid * sin_mid * (dt ** 2)
-        F[1,2] = speed_mid * cos_mid * dt
-        F[1,3] = sin_mid * dt
-        F[1,4] = -0.5 * speed_mid * cos_mid * (dt ** 2)
+        F[0,2] = -speed_fwd * sin * dt
+        F[0,3] = cos * dt
+        F[1,2] = speed_fwd * cos * dt
+        F[1,3] = sin * dt
         F[2,4] = -dt
         return F
 
@@ -253,6 +248,7 @@ class EKF_Localizer:
         if imu_accel is not None or gyro_heading_vel is not None:
             self.prev_update_time = cur_time
             # if imu accel data is None, assume 0 accel (not sure if there is a better way to do this)
+            # TODO: change to assume previous accel
             accel_x, accel_y = imu_accel if imu_accel is not None else (0, 0)
             # if gyro data is None, assume previous gyro data (not sure if there is a better way to do this)
             self.last_gyro_heading_vel = gyro_heading_vel if gyro_heading_vel is not None else self.last_gyro_heading_vel

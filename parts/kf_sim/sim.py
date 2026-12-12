@@ -19,8 +19,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-import ekf_localizer_new
-from ekf_localizer_new import EKF_Localizer, wrap
+import parts.kf_sim.ekf_localizer as ekf_localizer
+from parts.kf_sim.ekf_localizer import EKF_Localizer, wrap
 
 
 # ----------------------------------------------------------------------------
@@ -108,8 +108,8 @@ def apply_lever_arms_to_module(cfg):
     here rather than inside the filter. with (0,0) the lever-arm code path is
     never exercised."""
     zed, gem = cfg.lever_arms()
-    ekf_localizer_new.ZED_GPS_OFFSET_M = zed
-    ekf_localizer_new.GEM_GPS_OFFSET_M = gem
+    ekf_localizer.ZED_GPS_OFFSET_M = zed
+    ekf_localizer.GEM_GPS_OFFSET_M = gem
     return zed, gem
 
 
@@ -407,8 +407,8 @@ def _nis_terms(ekf, zed, gem, enc):
         return float(innov @ np.linalg.inv(S) @ innov)
 
     gps_vals = []
-    for z, offset, R in ((zed, ekf_localizer_new.ZED_GPS_OFFSET_M, ekf.R_gps_zed),
-                         (gem, ekf_localizer_new.GEM_GPS_OFFSET_M, ekf.R_gps_gem)):
+    for z, offset, R in ((zed, ekf_localizer.ZED_GPS_OFFSET_M, ekf.R_gps_zed),
+                         (gem, ekf_localizer.GEM_GPS_OFFSET_M, ekf.R_gps_gem)):
         if z is None:
             continue
         pred, H = ekf.make_h_and_H_gps(offset)

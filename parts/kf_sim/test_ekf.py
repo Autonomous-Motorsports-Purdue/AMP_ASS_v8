@@ -15,8 +15,8 @@ import sys
 
 import numpy as np
 
-import ekf_localizer_new
-from ekf_localizer_new import EKF_Localizer, NUM_STATES, wrap
+import parts.kf_sim.ekf_localizer as ekf_localizer
+from parts.kf_sim.ekf_localizer import EKF_Localizer, NUM_STATES, wrap
 import sim
 from sim import (SimConfig, run, monte_carlo,
                  ctrl_stationary, ctrl_straight, ctrl_constant_turn,
@@ -72,7 +72,7 @@ def check_jacobians(eps=1e-6, tol=1e-5):
             worst_F = max(worst_F, np.max(np.abs(num - F[:, j])))
 
         # --- H ---
-        for offset in (ekf_localizer_new.ZED_GPS_OFFSET_M, ekf_localizer_new.GEM_GPS_OFFSET_M):
+        for offset in (ekf_localizer.ZED_GPS_OFFSET_M, ekf_localizer.GEM_GPS_OFFSET_M):
             ekf.x = x.copy()
             h0, H = ekf.make_h_and_H_gps(offset)
             for j in range(NUM_STATES):
@@ -234,18 +234,18 @@ def check_zero_offsets():
     """with zero lever arms H[:,2] is zero and this should reduce exactly to
     the pre-lever-arm filter."""
     cfg = SimConfig(duration=30.0, dist_between_gps=1.0)
-    saved = (ekf_localizer_new.ZED_GPS_OFFSET_M, ekf_localizer_new.GEM_GPS_OFFSET_M)
+    saved = (ekf_localizer.ZED_GPS_OFFSET_M, ekf_localizer.GEM_GPS_OFFSET_M)
     try:
         r = run(cfg, ctrl_straight)
         sim.apply_lever_arms_to_module(cfg)
-        ekf_localizer_new.ZED_GPS_OFFSET_M = (0.0, 0.0)
-        ekf_localizer_new.GEM_GPS_OFFSET_M = (0.0, 0.0)
+        ekf_localizer.ZED_GPS_OFFSET_M = (0.0, 0.0)
+        ekf_localizer.GEM_GPS_OFFSET_M = (0.0, 0.0)
         ekf = EKF_Localizer(0.0, 0.0, 0.0, cfg.dist_between_gps)
         _, H = ekf.make_h_and_H_gps((0.0, 0.0))
         report("zero offsets give zero heading column in H",
                np.allclose(H[:, 2], 0.0))
     finally:
-        ekf_localizer_new.ZED_GPS_OFFSET_M, ekf_localizer_new.GEM_GPS_OFFSET_M = saved
+        ekf_localizer.ZED_GPS_OFFSET_M, ekf_localizer.GEM_GPS_OFFSET_M = saved
 
 
 def check_branch_cut():
